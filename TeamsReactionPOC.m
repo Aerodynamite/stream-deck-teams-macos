@@ -448,12 +448,14 @@ static NSInteger LauncherScore(AXNode *node) {
     return score;
 }
 
+static BOOL IsReactionButton(AXNode *node) {
+    return [node.role isEqualToString:(__bridge NSString *)kAXButtonRole]
+        && [node.actions containsObject:(__bridge NSString *)kAXPressAction];
+}
+
 static NSInteger ReactionScore(AXNode *node, NSDictionary *reaction) {
     NSArray<NSString *> *labels = reaction[@"labels"];
-    // Shared meeting content can expose pressable reaction groups before the
-    // picker opens. Wait for its actual buttons rather than accepting content.
-    if (!node.meetingReactionPicker || ![node.role isEqualToString:(__bridge NSString *)kAXButtonRole]) return NSIntegerMin;
-    if (![node.actions containsObject:(__bridge NSString *)kAXPressAction] || HasUnsafeContext(node)) return NSIntegerMin;
+    if (!node.meetingReactionPicker || !IsReactionButton(node) || HasUnsafeContext(node)) return NSIntegerMin;
     if (!NodeMatchesAction(node, labels)) return NSIntegerMin;
     NSInteger score = BaseControlScore(node);
     if (score == NSIntegerMin) return score;
@@ -483,15 +485,23 @@ static NSInteger CameraScore(AXNode *node) {
 // Recognize a meeting picker without relying on window titles or participant text.
 static void MarkMeetingReactionPicker(NSArray<AXNode *> *nodes) {
     NSMutableSet<NSString *> *reactions = [NSMutableSet set];
+    NSMutableSet<NSString *> *buttonReactions = [NSMutableSet set];
     BOOL hasHand = NO;
     for (AXNode *node in nodes) {
         if (!node.canPress || HasUnsafeContext(node)) continue;
         if (NodeMatchesAction(node, RaiseHandLabels()) || NodeMatchesAction(node, LowerHandLabels())) hasHand = YES;
+        NSString *matchedKey = nil;
+        BOOL ambiguous = NO;
         for (NSString *key in ReactionDefinitions()) {
-            if (NodeMatchesAction(node, ReactionDefinitions()[key][@"labels"])) [reactions addObject:key];
+            if (!NodeMatchesAction(node, ReactionDefinitions()[key][@"labels"])) continue;
+            [reactions addObject:key];
+            if (matchedKey) ambiguous = YES;
+            matchedKey = key;
         }
+        // Without a hand control, each reaction needs its own unambiguous button.
+        if (matchedKey && !ambiguous && IsReactionButton(node)) [buttonReactions addObject:matchedKey];
     }
-    if (!hasHand || reactions.count < 3) return;
+    if (hasHand ? reactions.count < 3 : buttonReactions.count < ReactionDefinitions().count) return;
     for (AXNode *node in nodes) node.meetingReactionPicker = YES;
 }
 

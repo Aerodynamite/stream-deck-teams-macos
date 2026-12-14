@@ -128,6 +128,33 @@ int main(void) {
         Expect(BestNode(discovered, ^NSInteger(AXNode *node) { return LauncherScore(node); }) == reactElement.control, @"React must remain discoverable after colliding content elements", &failures);
         toolbar.children = @[];
 
+        // Current Teams hides the meeting toolbar while its picker is open, so
+        // the window exposes only the five reaction buttons and no hand control.
+        NSMutableArray<AXNode *> *standalonePicker = [NSMutableArray array];
+        for (NSString *title in @[@"Like", @"Love", @"Applause", @"Laugh", @"Surprised"]) [standalonePicker addObject:Button(title, @"", 9)];
+        MarkMeetingReactionPicker(standalonePicker);
+        Expect(ReactionScore(standalonePicker[1], loveReaction) > 0, @"a picker exposing all five reactions without a hand control must be recognized", &failures);
+        NSMutableArray<AXNode *> *partialReactions = [NSMutableArray array];
+        for (NSString *title in @[@"Like", @"Love", @"Laugh", @"Surprised"]) [partialReactions addObject:Button(title, @"", 9)];
+        MarkMeetingReactionPicker(partialReactions);
+        Expect(ReactionScore(partialReactions[1], loveReaction) == NSIntegerMin, @"partial reaction sets without a hand control must not be treated as the meeting picker", &failures);
+
+        for (NSString *variant in @[@"group", @"show-menu", @"two labels"]) {
+            NSMutableArray<AXNode *> *buttons = [NSMutableArray array];
+            for (NSString *title in @[@"Like", @"Love", @"Laugh", @"Surprised"]) [buttons addObject:Button(title, @"", 9)];
+            if ([variant isEqualToString:@"two labels"]) {
+                buttons[1].helpText = @"Applause";
+            } else {
+                AXNode *extra = Button(@"Applause", @"", 9);
+                if ([variant isEqualToString:@"group"]) extra.role = (__bridge NSString *)kAXGroupRole;
+                else extra.actions = @[(__bridge NSString *)kAXShowMenuAction];
+                [buttons addObject:extra];
+            }
+            MarkMeetingReactionPicker(buttons);
+            Expect(ReactionScore(buttons[1], loveReaction) == NSIntegerMin,
+                   [@"four reaction buttons must not qualify with " stringByAppendingString:variant], &failures);
+        }
+
         NSMutableArray<AXNode *> *busyWindow = [NSMutableArray array];
         for (NSInteger index = 0; index < 1000; index += 1) {
             AXNode *node = Button(@"Unrelated meeting content", @"unrelated-content", 12);
