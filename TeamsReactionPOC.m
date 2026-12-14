@@ -491,7 +491,10 @@ static void MarkMeetingReactionPicker(NSArray<AXNode *> *nodes) {
             if (NodeMatchesAction(node, ReactionDefinitions()[key][@"labels"])) [reactions addObject:key];
         }
     }
-    if (!hasHand || reactions.count < 3) return;
+    // Current Teams hides the rest of the meeting window while its picker is
+    // open, so a picker without a hand control must expose every reaction.
+    NSUInteger required = hasHand ? 3 : ReactionDefinitions().count;
+    if (reactions.count < required) return;
     for (AXNode *node in nodes) node.meetingReactionPicker = YES;
 }
 
